@@ -2807,7 +2807,7 @@ function tfaQR(){   // QR code desenhado no navegador (biblioteca qrcode-generat
   const box=document.getElementById('tfa-qr');if(!box||!tfa||!tfa.uri)return;
   const draw=()=>{try{const q=qrcode(0,'M');q.addData(tfa.uri);q.make();box.innerHTML=q.createSvgTag({cellSize:5,margin:3,scalable:true})}catch(e){box.innerHTML='<span class="note">Não consegui desenhar o QR code; use a chave abaixo.</span>'}};
   if(window.qrcode)return draw();
-  const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';s.onload=draw;s.onerror=()=>{box.innerHTML='<span class="note">Sem internet para desenhar o QR code; use a chave abaixo.</span>'};document.head.appendChild(s);
+  const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';s.integrity='sha512-ZDSPMa/JM1D+7kdg2x3BsruQ6T/JpJo3jWDWkCZsP+5yVyp1KfESqLI+7RqB5k24F7p2cV7i2YHh/890y6P6Sw==';s.crossOrigin='anonymous';s.onload=draw;s.onerror=()=>{box.innerHTML='<span class="note">Sem internet para desenhar o QR code; use a chave abaixo.</span>'};document.head.appendChild(s);
 }
 function accessPanel(){
   const a=bridge.access;
@@ -3573,7 +3573,7 @@ document.addEventListener('click',e=>{
     case 'rm-examples-yes':ui.room='Todos';lastView=null;act('remove-examples').then(()=>{lastView=null;render()});break;
     case 'pw-save':{
       const a1=document.getElementById('pw1').value,a2=document.getElementById('pw2').value,m=document.getElementById('pw-msg');
-      if(a1.length<6){m.className='err';m.textContent='Use pelo menos 6 caracteres.';break}
+      if(a1.length<8){m.className='err';m.textContent='Use pelo menos 8 caracteres.';break}
       if(a1!==a2){m.className='err';m.textContent='As duas senhas não são iguais.';break}
       api('/api/access/password',{password:a1}).then(j=>{bridge.access=j.access;lastView=null;render();const m2=document.getElementById('pw-msg');m2.className='okmsg';m2.textContent='Senha salva. Agora dá para entrar pelos outros aparelhos.'})
         .catch(err=>{m.className='err';m.textContent=err.message});break}

@@ -2212,7 +2212,7 @@ function Hue-Handle($ctx, [string]$path) {
   $rest = [string]$Matches[2]; $userPart = [string]$Matches[1]
   if (-not [Net.IPAddress]::IsLoopback($from)) { $Hue.lastHit = NowMs; $Hue.lastFrom = [string]$from.MapToIPv4() }   # testes neste PC não contam como "a Alexa chegou"
   $body = $null
-  if ($m -in 'POST', 'PUT') { $txt = (New-Object IO.StreamReader($req.InputStream, $Utf8)).ReadToEnd(); if ($txt) { try { $body = $txt | ConvertFrom-Json } catch { } } }
+  if ($m -in 'POST', 'PUT') { $txt = Read-Body $ctx 64KB 5000; if ($null -eq $txt) { return }; if ($txt) { try { $body = $txt | ConvertFrom-Json } catch { } } }
   if (-not $userPart) {   # pareamento: a ponte aceita sem apertar botão (só na rede de casa)
     if ($m -eq 'POST') { Send $ctx 200 @(@{ success = @{ username = 'larcentral' + (& $HueMd5 ([string]$from)).Substring(0, 24) } }); return }
     Send $ctx 200 @(@{ error = @{ type = 1; address = '/'; description = 'unauthorized user' } }); return
@@ -2328,12 +2328,6 @@ function Session-Get($req) {   # a sessão do navegador (ou $null)
   $h = Sha256Hex $c.Value; $now = NowMs
   foreach ($s in @($Cfg.access.sessions)) { if ($s -and $s.h -eq $h -and [int64]$s.exp -gt $now) { return $s } }
   $null
-}
-function Session-Valid($req) {
-  $c = $req.Cookies['lar_sess']; if (-not $c -or -not $c.Value) { return $false }
-  $h = Sha256Hex $c.Value; $now = NowMs
-  foreach ($s in @($Cfg.access.sessions)) { if ($s -and $s.h -eq $h -and [int64]$s.exp -gt $now) { return $true } }
-  $false
 }
 function Access-Info([bool]$local) {
   @{ local = $local; lan = $Net.lan; passwordSet = [bool]($Cfg.access.hash -or @(Users).Count); users = @(Users).Count; me = $Me; urls = @(if ($Net.lan) { Local-IPv4 | ForEach-Object { "http://${_}:$Port/" } }) }
@@ -2459,6 +2453,22 @@ function Send($ctx, [int]$code, $obj, [string]$type = 'application/json; charset
   $res.ContentLength64 = $bytes.Length
   $res.OutputStream.Write($bytes, 0, $bytes.Length); $res.OutputStream.Close()
 }
+# lê o corpo do pedido com limite de tamanho e de tempo: o servidor atende um pedido por vez, então quem manda devagar (ou demais) é desconectado
+function Read-Body($ctx, [int64]$max = 8MB, [int]$ms = 10000) {
+  $req = $ctx.Request
+  if ($req.ContentLength64 -gt $max) { Send $ctx 413 @{ error = 'Pedido grande demais.' }; return $null }
+  $mem = New-Object IO.MemoryStream; $buf = New-Object byte[] 65536; $sw = [Diagnostics.Stopwatch]::StartNew(); $s = $req.InputStream
+  while ($true) {
+    $left = $ms - $sw.ElapsedMilliseconds
+    if ($left -le 0) { $ctx.Response.Abort(); return $null }
+    $t = $s.ReadAsync($buf, 0, $buf.Length)
+    if (-not $t.Wait([int]$left)) { $ctx.Response.Abort(); return $null }
+    $n = $t.Result; if ($n -le 0) { break }
+    if ($mem.Length + $n -gt $max) { $ctx.Response.Abort(); return $null }   # envio em partes (chunked) não informa o tamanho
+    $mem.Write($buf, 0, $n)
+  }
+  $Utf8.GetString($mem.ToArray())
+}
 function Props($o) { $h = @{}; if ($o) { foreach ($p in $o.PSObject.Properties) { $h[$p.Name] = $p.Value } }; $h }
 
 # cabeçalho do painel: também faz o Lar Central virar "aplicativo" no tablet (adicionar à tela inicial abre em tela cheia)
@@ -2520,13 +2530,13 @@ function Handle($ctx) {
   if ($req.Headers['X-Lar'] -ne '1') { Send $ctx 403 @{ error = 'Requisição recusada.' }; return }
   $b = @{}
   if ($m -eq 'POST') {
-    if ($req.ContentLength64 -gt 8MB) { Send $ctx 413 @{ error = 'Pedido grande demais.' }; return }
-    $txt = (New-Object IO.StreamReader($req.InputStream, $Utf8)).ReadToEnd(); if ($txt) { $b = Props ($txt | ConvertFrom-Json) }
+    $txt = Read-Body $ctx; if ($null -eq $txt) { return }
+    if ($txt) { $b = Props ($txt | ConvertFrom-Json) }
   }
 
   # primeira vez no contêiner (sem tela): quem abrir o painel cria a senha da casa
   if ("$m $path" -eq 'POST /api/access/setup') {
-    if (-not $Headless -or $Cfg.access.hash) { Send $ctx 403 @{ error = 'A senha da casa já foi criada. Entre com ela.' }; return }
+    if (-not $Headless -or $Cfg.access.hash -or @(Users).Count) { Send $ctx 403 @{ error = 'A senha da casa já foi criada. Entre com ela.' }; return }
     $pw = [string]$b.password; if ($pw.Length -lt 8) { Send $ctx 400 @{ error = 'Use pelo menos 8 caracteres.' }; return }
     $salt = New-Object byte[] 16; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($salt)
     $Cfg.access.salt = [Convert]::ToBase64String($salt); $Cfg.access.hash = Hash-Password $pw $Cfg.access.salt
@@ -2551,7 +2561,6 @@ function Handle($ctx) {
     if (-not $okPw) {
       if (-not $f) { $f = @{ n = 0; until = 0 }; $Fails[$ip] = $f }
       $f.n++; if ($f.n -ge 5) { $f.until = $now + 60000 * [math]::Pow(2, [math]::Min(6, $f.n - 5)); }
-      Start-Sleep -Milliseconds 600
       Send $ctx 401 @{ error = $(if (@(Users).Count) { 'Usuário ou senha incorretos.' } else { 'Senha incorreta.' }) }; return
     }
     if ($usr -and $usr.totpOn) {
@@ -2566,7 +2575,6 @@ function Handle($ctx) {
       if ($step -lt 0 -and -not $okRec) {
         if (-not $f) { $f = @{ n = 0; until = 0 }; $Fails[$ip] = $f }
         $f.n++; if ($f.n -ge 5) { $f.until = $now + 60000 * [math]::Pow(2, [math]::Min(6, $f.n - 5)) }
-        Start-Sleep -Milliseconds 600
         Send $ctx 401 @{ need2fa = $true; error = 'Código incorreto ou vencido. Use o código que está aparecendo agora no aplicativo.' }; return
       }
       if ($step -ge 0) { $usr.totpLast = $step }
@@ -2707,7 +2715,7 @@ function Handle($ctx) {
     'POST /api/access/password' {
       if (-not $local) { throw 'A senha só pode ser trocada no próprio computador do servidor.' }
       $pw = [string]$b.password
-      if ($pw.Length -lt 6) { throw 'Use pelo menos 6 caracteres.' }
+      if ($pw.Length -lt 8) { throw 'Use pelo menos 8 caracteres.' }
       $salt = New-Object byte[] 16; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($salt)
       $Cfg.access.salt = [Convert]::ToBase64String($salt); $Cfg.access.hash = Hash-Password $pw $Cfg.access.salt
       $Cfg.access.sessions = @()   # senha nova: quem estava conectado pela rede precisa entrar de novo
@@ -2754,6 +2762,7 @@ function Handle($ctx) {
     }
     'POST /api/access/clear' {
       if (-not $local) { throw 'Isso só pode ser feito no próprio computador do servidor.' }
+      if ($Headless) { throw 'No servidor (CasaOS) o acesso não pode ser apagado: quem abrisse o painel primeiro viraria o dono da casa. Para recuperar, use o arquivo desligar-2fa.txt ou troque as senhas em Usuários.' }
       $Cfg.access = @{}; Save-Cfg; Send $ctx 200 @{ access = (Access-Info $local) }; return
     }
     'GET /api/devices' { Sync-IfDue ($req.QueryString['force'] -eq '1'); Send $ctx 200 (All-Devices); return }

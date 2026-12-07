@@ -1,0 +1,150 @@
+<style>
+/* Painel leve do Lar Central: para tablets antigos (Android 4.4 / Chrome 81). Sem recursos novos de CSS/JS. */
+*{box-sizing:border-box}
+html,body{margin:0;background:#0b1629;color:#e8eef8;font:16px/1.35 Roboto,Arial,sans-serif;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer}
+#top{display:-webkit-box;display:flex;-webkit-box-align:center;align-items:center;padding:10px 14px;background:#10213b;border-bottom:1px solid #23406e}
+#top b{font-size:20px;-webkit-box-flex:1;flex:1}
+#clock{font-size:20px;color:#9fc4ff;margin-left:12px}
+#msg{color:#ffb4a9;font-size:14px;margin-left:12px}
+#rooms{padding:8px 10px 0;white-space:nowrap;overflow-x:auto}
+#rooms button{border:1px solid #23406e;background:#0f1f38;border-radius:20px;padding:8px 16px;margin:0 6px 6px 0}
+#rooms button.on{background:#2f8bff;border-color:#2f8bff;color:#fff}
+h2{font-size:15px;color:#9fb0cb;text-transform:uppercase;letter-spacing:.05em;margin:16px 14px 8px}
+.grid{padding:0 8px;font-size:0}
+.t{display:inline-block;vertical-align:top;width:31.3%;margin:0 1% 10px;min-height:86px;border:1px solid #23406e;border-radius:14px;background:#0f1f38;padding:12px;text-align:left;font-size:16px}
+.t b{display:block;font-size:17px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.t small{display:block;color:#9fb0cb;margin-top:4px;font-size:14px}
+.t.on{background:#3a2a10;border-color:#f7b54a}.t.on small{color:#f7b54a}
+.t.off{opacity:.45}
+.sc{background:#13284a;text-align:center}.sc b{font-size:18px}
+.w{display:inline-block;vertical-align:top;width:48%;margin:0 1% 10px;border:1px solid #23406e;border-radius:14px;background:#0f1f38;padding:12px;font-size:16px}
+.w.on{border-color:#2f8bff}
+.w .n{font-size:18px;font-weight:600}
+.w .s{color:#9fb0cb;font-size:14px;margin:2px 0 10px}
+.row{display:-webkit-box;display:flex;-webkit-box-align:center;align-items:center}
+.k{width:56px;height:56px;border-radius:50%;border:1px solid #2f8bff;background:#13284a;font-size:24px;margin-right:10px;padding:0;line-height:0;text-align:center}.k svg{vertical-align:middle}
+.k.p{background:#2f8bff;color:#fff;margin-left:auto;margin-right:0}
+.k.p.off{background:#13284a;color:#9fb0cb;border-color:#3a4a66}
+.v{font-size:28px;font-weight:700;min-width:84px;text-align:center;margin-right:10px}
+.cams{padding:0 8px;font-size:0}
+.cams div{display:inline-block;width:32.3%;margin:0 .5% 8px;background:#000;border-radius:10px;overflow:hidden}
+.cams img{width:100%;display:block;min-height:80px}
+.foot{padding:16px;text-align:center}.foot a{color:#9fc4ff}
+@media (max-width:700px){.t{width:48%}.w{width:98%}.cams div{width:49%}}
+</style>
+<div id="top"><b>Lar Central</b><span id="msg"></span><span id="clock"></span></div>
+<div id="rooms"></div>
+<div id="main"><p style="padding:20px">Carregando a casa…</p></div>
+<div class="foot"><a href="/">Abrir o Lar Central completo</a></div>
+<script>
+/* Painel leve: só JavaScript simples (funciona no Chrome antigo do Android 4.4). Lê a casa a cada 3 s e manda os toques para o servidor. */
+var S = null, REV = -1, ROOM = 'Todos', CAMS = [], CAMSEEN = {}, CAMASK = false;
+// ícones desenhados (o Android 4.4 não tem os símbolos ⏻ − + nas letras e mostraria a tecla vazia)
+var I_POW = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v9"/><path d="M6.3 7.2a8 8 0 1 0 11.4 0"/></svg>';
+var I_MIN = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 12h14"/></svg>';
+var I_PLUS = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg>';
+try { ROOM = localStorage.getItem('painel-room') || 'Todos'; } catch (e) {}
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function req(method, url, body, cb) {
+  var x = new XMLHttpRequest(); x.open(method, url, true); x.setRequestHeader('X-Lar', '1');
+  if (body) x.setRequestHeader('Content-Type', 'application/json');
+  x.onreadystatechange = function () {
+    if (x.readyState !== 4) return;
+    if (x.status === 401) { location.reload(); return; }
+    var j = null; try { j = JSON.parse(x.responseText); } catch (e) {}
+    cb && cb(x.status, j);
+  };
+  x.send(body ? JSON.stringify(body) : null);
+}
+function msg(t) { $('msg').textContent = t || ''; if (t) setTimeout(function () { if ($('msg').textContent === t) $('msg').textContent = ''; }, 4000); }
+function act(body) {
+  req('POST', '/api/action', body, function (st, j) {
+    if (j && j.error) msg(j.error);
+    if (j && j.state) { S = j.state; REV = j.rev; draw(); }
+  });
+}
+function pull() {
+  req('GET', '/api/state?since=' + REV, null, function (st, j) {
+    if (!j) { msg('Sem resposta do servidor'); return; }
+    if (j.state) { S = j.state; REV = j.rev; draw(); }
+    if (j.status && j.status.cams && j.status.cams.list && !CAMS.length) {
+      var c = j.status.cams.list[0]; if (c) for (var i = 0; i < c.channels.length && i < 3; i++) CAMS.push(c.id + '|' + c.channels[i].n);
+    } else if (!CAMS.length && !CAMASK) {   // a lista de câmeras vem do status geral
+      CAMASK = true; req('GET', '/api/status', null, function (st2, k) { var c = k && k.cams && k.cams.list && k.cams.list[0]; if (c) { for (var i = 0; i < c.channels.length && i < 3; i++) CAMS.push(c.id + '|' + c.channels[i].n); draw(); camTick(); } });
+    }
+  });
+}
+function inRoom(d) { return ROOM === 'Todos' || d.room === ROOM || (d.alsoIn || []).indexOf(ROOM) >= 0; }
+function usable(d) { return !d.hidden && d.online !== false; }
+function isLamp(d) { return d.type === 'light' || d.icon === 'bulb' || (d.type === 'switch' && /espelho|\bluz\b|l[aâ]mpada|\bled\b|spot|sanca|abaj|lumin|lustre|quadro|quartinho|cama|estante|garagem|entrada|sala/i.test(d.name || '')); }
+function draw() {
+  if (!S) return;
+  var rooms = ['Todos'], h = '';
+  (S.rooms || []).forEach(function (r) { if (!/^(C[aâ]meras|Rede)$/i.test(r) && S.devices.some(function (d) { return usable(d) && (d.room === r || (d.alsoIn || []).indexOf(r) >= 0) && /light|switch|climate|media/.test(d.type); })) rooms.push(r); });
+  if (rooms.indexOf(ROOM) < 0) ROOM = 'Todos';
+  $('rooms').innerHTML = rooms.map(function (r) { return '<button class="' + (r === ROOM ? 'on' : '') + '" data-room="' + esc(r) + '">' + esc(r) + '</button>'; }).join('');
+  // cenas
+  var sc = (S.scenes || []).slice().sort(function (a, b) { return (b.quick ? 1 : 0) - (a.quick ? 1 : 0) || (a.quick || 0) - (b.quick || 0); });
+  if (ROOM === 'Todos' && sc.length) {
+    h += '<h2>Cenas</h2><div class="grid">' + sc.map(function (s) { return '<button class="t sc" data-scene="' + esc(s.id) + '"><b>' + esc(s.name) + '</b></button>'; }).join('') + '</div>';
+  }
+  var ds = S.devices.filter(function (d) { return usable(d) && inRoom(d); });
+  // ares-condicionados
+  var ac = ds.filter(function (d) { return d.type === 'climate'; });
+  if (ac.length) {
+    h += '<h2>Ar-condicionado</h2><div class="grid">' + ac.map(function (d) {
+      var on = d.mode && d.mode !== 'off', t = Number(d.target) || 24;
+      return '<div class="w' + (on ? ' on' : '') + '"><div class="n">' + esc(d.name) + '</div><div class="s">' + (on ? 'Ligado' : 'Desligado') + (d.current != null && d.current !== '' ? ' · ambiente ' + Number(d.current).toFixed(1).replace('.', ',') + ' °C' : '') + '</div>' +
+        '<div class="row"><button class="k" data-ac="' + esc(d.id) + '" data-d="-1">' + I_MIN + '</button><span class="v">' + t + '°</span><button class="k" data-ac="' + esc(d.id) + '" data-d="1">' + I_PLUS + '</button>' +
+        '<button class="k p' + (on ? '' : ' off') + '" data-acpow="' + esc(d.id) + '">' + I_POW + '</button></div></div>';
+    }).join('') + '</div>';
+  }
+  // luzes e tomadas
+  var sw = ds.filter(function (d) { return (d.type === 'light' || d.type === 'switch') && d.kind !== 'camera' && !/^monitoramento\b/i.test(d.name || ''); });   // sem os ajustes das câmeras
+  if (sw.length) {
+    h += '<h2>Luzes e tomadas</h2><div class="grid">' + sw.map(function (d) {
+      return '<button class="t' + (d.on ? ' on' : '') + '" data-tog="' + esc(d.id) + '"><b>' + esc(d.name) + '</b><small>' + (d.on ? (isLamp(d) ? 'Acesa' : 'Ligado') : (isLamp(d) ? 'Apagada' : 'Desligado')) + '</small></button>';
+    }).join('') + '</div>';
+  }
+  // som e TV
+  var md = ds.filter(function (d) { return d.type === 'media' && d.source !== 'jbl'; });
+  if (md.length) {
+    h += '<h2>Som e TV</h2><div class="grid">' + md.map(function (d) {
+      var v = d.volume == null ? '—' : d.volume;
+      return '<div class="w' + (d.on ? ' on' : '') + '"><div class="n">' + esc(d.name) + '</div><div class="s">' + esc(d.on ? (d.title || d.appTitle || 'Ligado') : 'Desligado') + '</div>' +
+        '<div class="row"><button class="k" data-vol="' + esc(d.id) + '" data-d="-5">' + I_MIN + '</button><span class="v">' + v + '</span><button class="k" data-vol="' + esc(d.id) + '" data-d="5">' + I_PLUS + '</button>' +
+        '<button class="k p' + (d.on ? '' : ' off') + '" data-tog="' + esc(d.id) + '">' + I_POW + '</button></div></div>';
+    }).join('') + '</div>';
+  }
+  if (ROOM === 'Todos' && CAMS.length) h += '<h2>Câmeras</h2><div class="cams">' + CAMS.map(function (k) { return '<div><img data-cam="' + esc(k) + '" alt=""></div>'; }).join('') + '</div>';
+  $('main').innerHTML = h || '<p style="padding:20px">Nada neste cômodo.</p>';
+  for (var k in CAMSEEN) { var im = document.querySelector('img[data-cam="' + k + '"]'); if (im) im.src = CAMSEEN[k]; }
+}
+function dev(id) { for (var i = 0; i < S.devices.length; i++) if (S.devices[i].id === id) return S.devices[i]; return null; }
+document.addEventListener('click', function (e) {
+  var el = e.target; while (el && el !== document && !el.getAttribute('data-room') && !el.getAttribute('data-scene') && !el.getAttribute('data-tog') && !el.getAttribute('data-ac') && !el.getAttribute('data-acpow') && !el.getAttribute('data-vol')) el = el.parentNode;
+  if (!el || el === document) return;
+  var a;
+  if ((a = el.getAttribute('data-room'))) { ROOM = a; try { localStorage.setItem('painel-room', a); } catch (x) {} draw(); return; }
+  if ((a = el.getAttribute('data-scene'))) { act({ type: 'scene-activate', id: a }); msg('Cena ativada'); return; }
+  var d;
+  if ((a = el.getAttribute('data-tog'))) { d = dev(a); if (d) { d.on = !d.on; draw(); } act({ type: 'command', id: a, cmd: 'toggle' }); return; }
+  if ((a = el.getAttribute('data-ac'))) { d = dev(a); if (d) { var t = (Number(d.target) || 24) + Number(el.getAttribute('data-d')); t = Math.max(16, Math.min(30, t)); d.target = t; draw(); act({ type: 'command', id: a, cmd: 'set', value: t }); } return; }
+  if ((a = el.getAttribute('data-acpow'))) { d = dev(a); if (d) { var off = d.mode && d.mode !== 'off'; act({ type: 'command', id: a, cmd: off ? 'off' : (d.lastMode && d.lastMode !== 'off' ? d.lastMode : 'cool') }); d.mode = off ? 'off' : 'cool'; draw(); } return; }
+  if ((a = el.getAttribute('data-vol'))) { d = dev(a); if (d) { var v = Math.max(0, Math.min(100, (Number(d.volume) || 0) + Number(el.getAttribute('data-d')))); d.volume = v; draw(); act({ type: 'command', id: a, cmd: 'set', value: v }); } return; }
+});
+function camTick() {   // uma foto por câmera a cada 6 s (vídeo ao vivo é pesado demais para o tablet antigo)
+  CAMS.forEach(function (k, i) {
+    setTimeout(function () {
+      var p = k.split('|'), x = new XMLHttpRequest();
+      x.open('GET', '/api/cam/snap?id=' + encodeURIComponent(p[0]) + '&ch=' + p[1] + '&t=' + Date.now(), true); x.setRequestHeader('X-Lar', '1'); x.responseType = 'blob';
+      x.onload = function () { if (x.status !== 200) return; var old = CAMSEEN[k]; CAMSEEN[k] = URL.createObjectURL(x.response); var im = document.querySelector('img[data-cam="' + k + '"]'); if (im) im.src = CAMSEEN[k]; if (old) setTimeout(function () { URL.revokeObjectURL(old); }, 2000); };
+      x.send();
+    }, i * 1500);
+  });
+}
+function clock() { var d = new Date(); $('clock').textContent = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+pull(); setInterval(pull, 3000); clock(); setInterval(clock, 10000); setTimeout(camTick, 1500); setInterval(function () { if (ROOM === 'Todos') camTick(); }, 6000);
+</script>

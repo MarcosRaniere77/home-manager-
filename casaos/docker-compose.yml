@@ -1,0 +1,43 @@
+# Lar Central no CasaOS
+# No CasaOS: App Store → "+" (Instalar um app personalizado) → Importar → cole este arquivo.
+# Antes, copie os arquivos do Lar Central para /DATA/lar-central (veja casaos/LEIA-ME-CASAOS.txt).
+name: lar-central
+services:
+  lar-central:
+    # imagem oficial da Microsoft com o PowerShell 7 (funciona em PC Intel/AMD e em Raspberry Pi 64 bits)
+    image: mcr.microsoft.com/dotnet/sdk:8.0
+    container_name: lar-central
+    # rede da casa direto (sem NAT): precisa para achar os ares Gree, as câmeras, o UniFi e para a Alexa achar o Lar Central
+    network_mode: host
+    restart: unless-stopped
+    working_dir: /app
+    environment:
+      LAR_DATA: /app/dados
+      LAR_HEADLESS: "1"
+      TZ: America/Sao_Paulo
+      # portas diferentes das do Home Assistant (8123) e do go2rtc dele (1984/8555), que rodam no mesmo CasaOS
+      LAR_G2_API: "1985"
+      LAR_G2_WEBRTC: "8556"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      POWERSHELL_TELEMETRY_OPTOUT: "1"
+    volumes:
+      - /DATA/lar-central:/app
+    command: ["pwsh", "-NoProfile", "-Command", "& /app/instalar-go2rtc.ps1 -SeFaltar; & /app/lar-central-server.ps1 -NoBrowser -Port 8124"]
+    stop_grace_period: 15s
+x-casaos:
+  architectures:
+    - amd64
+    - arm64
+  main: lar-central
+  author: Lar Central
+  developer: Lar Central
+  category: Home Automation
+  title:
+    en_us: Lar Central
+  tagline:
+    en_us: Automação da casa (Tuya, Sonoff, Gree, Intelbras, UniFi, Alexa)
+  description:
+    en_us: Painel de automação residencial Lar Central.
+  index: /
+  port_map: "8124"
+  scheme: http

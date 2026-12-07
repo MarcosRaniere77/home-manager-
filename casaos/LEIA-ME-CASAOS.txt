@@ -1,0 +1,64 @@
+﻿LAR CENTRAL NO CASAOS
+=====================
+
+O CasaOS (https://casaos.zimaspace.com) é um sistema para servidor de casa:
+roda num mini PC, num PC antigo, num Raspberry Pi 4/5 (64 bits) ou numa
+máquina virtual. O Lar Central vai dentro dele como um app (contêiner Docker)
+e fica ligado 24 horas, sem depender do seu PC com Windows.
+
+
+1) INSTALAR O CASAOS (se ainda não tiver)
+   - Num computador com Debian 12 ou Ubuntu (ou Raspberry Pi OS 64 bits),
+     no terminal:   curl -fsSL https://get.casaos.io | sudo bash
+   - No fim ele mostra o endereço, por exemplo http://192.168.254.50
+     Abra no navegador e crie o usuário do CasaOS.
+   - Deixe esse computador ligado no cabo de rede da casa (ou no mesmo Wi-Fi).
+
+2) COPIAR O LAR CENTRAL PARA O CASAOS
+   No painel do CasaOS, abra o app "Files" e crie a pasta:
+       /DATA/AppData/lar-central
+   Envie para dentro dela (botão de upload) estes arquivos desta pasta:
+       lar-central-server.ps1
+       lar-central.html
+       instalar-go2rtc.ps1
+   (Os outros arquivos são do Windows e não fazem falta lá.)
+
+3) INSTALAR O APP
+   No CasaOS: App Store → botão "+" no canto (Custom Install / Instalar app
+   personalizado) → Import (Importar) → cole o conteúdo de
+   casaos\docker-compose.yml → Submit → Install.
+   Na primeira vez ele baixa a imagem do PowerShell (uns 300 MB) e o
+   programa das câmeras: leva alguns minutos.
+
+4) ABRIR E CRIAR A SENHA
+   Clique no ícone "Lar Central" no CasaOS, ou abra http://IP-DO-CASAOS:8124 (no seu: http://192.168.254.40:8124)
+   (A porta é 8124 porque a 8123 é do Home Assistant, no mesmo CasaOS.)
+   Na primeira vez ele pede para CRIAR A SENHA DA CASA. Faça isso logo.
+
+5) TRAZER A SUA CASA DO PC COM WINDOWS
+   - No PC: Ajustes → Backup → digite a senha do backup → "Só atualizar o backup".
+     O arquivo fica em D:\home\backup\lar-central-backup.lcb
+   - No Lar Central do CasaOS: Ajustes → Backup → "Trazer um backup de outro
+     computador" → escolha o arquivo .lcb → Enviar → Restaurar → senha do backup.
+     Ele reinicia sozinho e volta com a casa, as integrações e as câmeras.
+
+6) DESLIGAR O LAR CENTRAL DO PC
+   Dois servidores mandando nos mesmos aparelhos dá confusão (e a Alexa veria
+   tudo duplicado). No PC: parar-lar-central.bat e iniciar-com-o-windows.bat desligar.
+
+ALEXA
+   A Alexa precisa da porta 80, que o CasaOS usa para o próprio painel.
+   Para usar a Alexa: no CasaOS, Configurações (engrenagem) → WebUI port →
+   mude para 81, por exemplo, e reinicie o app Lar Central. Depois, no
+   Lar Central: Integrações → Alexa → Ligar, e diga "Alexa, descobrir dispositivos".
+   Se não mudar a porta, tudo funciona, menos a Alexa.
+
+ONDE FICAM OS DADOS
+   /DATA/AppData/lar-central/dados   (configuração, casa, backups, go2rtc)
+   As senhas das integrações ficam criptografadas com a chave
+   dados/lar-central.key. Não apague esse arquivo; ele não vai no backup
+   (o backup tem a própria senha).
+
+ATUALIZAR O LAR CENTRAL
+   Troque os arquivos .ps1 e .html em /DATA/AppData/lar-central e reinicie
+   o app no CasaOS.

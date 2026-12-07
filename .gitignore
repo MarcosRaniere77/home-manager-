@@ -1,0 +1,18 @@
+# ===== Lar Central: o que NUNCA vai para o GitHub =====
+# Configuração com chaves e senhas (protegidas pela DPAPI deste PC; só abrem aqui)
+lar-central.config.json
+# A casa em texto aberto: ela já vai dentro do backup criptografado (backup/lar-central-backup.lcb)
+lar-central.state.json
+lar-central.state.json.tmp
+# Registros de funcionamento (têm IPs e nomes da rede de casa)
+*.log
+*.log.antigo
+# go2rtc: o programa é baixado de novo (instalar-go2rtc.ps1) e o .yaml tem a SENHA DA CÂMERA em texto aberto
+go2rtc/
+# Arquivos temporários do Windows
+Thumbs.db
+desktop.ini
+# Backups (a casa e as senhas, mesmo criptografadas, ficam fora do GitHub)
+backup/
+dados/
+*.lcb

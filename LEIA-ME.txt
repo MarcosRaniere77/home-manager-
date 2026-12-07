@@ -1,0 +1,51 @@
+LAR CENTRAL - automação da casa
+================================
+
+O QUE TEM NESTE PACOTE
+  lar-central-server.ps1      o servidor (roda no Windows, sem instalar nada)
+  lar-central.html            o painel que abre no navegador
+  iniciar-lar-central.bat     abre o Lar Central (e o painel no navegador)
+  iniciar-com-o-windows.bat   faz o Lar Central ligar sozinho quando o Windows inicia
+  parar-lar-central.bat       desliga o Lar Central
+  liberar-acesso-na-rede.bat  libera o acesso pelo celular (pede administrador, uma vez)
+  lar-central-oculto.vbs      usado pelo início automático (roda sem janela)
+  instalar-go2rtc.ps1         baixa de novo o go2rtc, se ele faltar
+  go2rtc\go2rtc.exe           programa do vídeo ao vivo das câmeras
+  backup\lar-central-backup.lcb
+                              A CASA E TODAS AS SENHAS, criptografadas (AES-256)
+                              com a senha de backup que você escolheu no painel.
+
+O backup só abre com a SENHA DO BACKUP. Sem ela, ninguém lê o arquivo,
+nem mesmo quem achar o pen drive. Se você esquecer a senha, o backup não
+pode ser recuperado (o sistema em si continua funcionando, mas a casa,
+as chaves das integrações e as senhas das câmeras teriam de ser refeitas).
+
+
+COMO RESTAURAR NUM PC (NOVO OU O MESMO)
+  1. Copie a pasta inteira do pacote para o PC (por exemplo, D:\home).
+  2. Dê dois cliques em iniciar-lar-central.bat. O painel abre no navegador
+     (http://localhost:8123). Na primeira vez ele mostra uma casa de exemplo.
+  3. No painel: Ajustes > Backup > "Restaurar este backup".
+     Digite a senha do backup e confirme. O Lar Central reinicia sozinho
+     e volta com a sua casa, as integrações e as câmeras.
+  4. Se quiser que ligue com o Windows: dois cliques em iniciar-com-o-windows.bat.
+  5. Para usar no celular: rode liberar-acesso-na-rede.bat uma vez e crie
+     a senha da casa em Ajustes.
+
+Observações
+  - Se o IP do gravador ou das câmeras mudou na rede nova, use
+    Câmeras > Dispositivos > Adicionar dispositivo para cadastrar de novo.
+  - Os ares Gree são encontrados de novo em Integrações > Procurar na rede.
+  - O login do Telegram, da Tuya e da eWeLink volta junto com o backup.
+
+
+COMO FAZER UM BACKUP NOVO
+  No painel: Ajustes > Backup > "Gerar pacote para pen drive".
+  Ele pede a senha do backup, monta o pacote .zip e baixa pelo navegador.
+  Salve o .zip no pen drive. Os pacotes também ficam guardados na pasta
+  backup\ do Lar Central.
+
+
+CASAOS (servidor de casa, Linux)
+  O Lar Central também roda no CasaOS, ligado 24 horas sem o PC.
+  Veja casaos\LEIA-ME-CASAOS.txt e casaos\docker-compose.yml.

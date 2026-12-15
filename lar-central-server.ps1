@@ -1942,6 +1942,10 @@ function Do-Action($b) {
       foreach ($x in $st.devices) { if ($x.room -and -not $new.Contains([string]$x.room)) { [void]$new.Add([string]$x.room) } }
       $st.rooms = $new; Log-Event "Cômodos: $($new -join ', ')" 'system'
     }
+    'restore-device' {   # libera um aparelho removido para voltar na próxima leitura
+      $id = [string]$b.id
+      if ($st.removed.Contains($id)) { $st.removed.Remove($id); Log-Event "$(if ($b.name) { $b.name } else { $id }) liberado para voltar" 'system' }
+    }
     'restore-removed' { $n = $st.removed.Count; $st.removed.Clear(); Log-Event "$n aparelho(s) removido(s) liberados para voltar na próxima leitura" 'system' }
     'add-device' {
       $n = To-HT $b.device
@@ -3078,6 +3082,17 @@ function Handle($ctx) {
         @{ id = [string]$_.entity_id; name = [string]$_.attributes.friendly_name; state = [string]$_.state; src = $(if ($m) { [string]$m.src } else { '' }); area = $(if ($m) { [string]$m.area } else { '' }) } }) }; return
     }
     'POST /api/ha/sync' { $Ha.metaAt = 0; Try-HaSync; Send $ctx 200 (All-Devices); return }
+    'POST /api/ha/reload' {   # recarrega as integrações Sonoff e Tuya no HA (ele busca na conta os aparelhos novos) e lê tudo de novo
+      if (-not $Cfg.ha.url) { throw 'Conecte o Home Assistant primeiro.' }
+      $n = 0
+      try { foreach ($e in @(Ha-Call 'GET' '/api/config/config_entries/entry' | ConvertFrom-Json)) {
+        if ([string]$e.domain -in @($HaBrands.Keys)) { try { [void](Ha-Call 'POST' "/api/config/config_entries/entry/$($e.entry_id)/reload"); $n++ } catch { if ("$_" -match 'Timeout') { $n++ } else { Write-Host "  HA reload $($e.domain): $($_.Exception.Message)" -ForegroundColor Yellow } } } } }   # a Tuya demora mais que 8 s para recarregar, mas recarrega
+      catch { Write-Host "  HA reload: $($_.Exception.Message)" -ForegroundColor Yellow }
+      if ($n) { Start-Sleep -Seconds 5 }   # tempo para o HA criar as entidades novas
+      $Ha.metaAt = 0; Try-HaSync; Engine-Merge
+      Log-Event "Home Assistant recarregado ($n integração(ões))" 'system'
+      Send $ctx 200 @{ reloaded = $n; status = (Status); devices = @(All-Devices) }; return
+    }
     'POST /api/ha/disconnect' {
       $Cfg.ha = @{}; Save-Cfg; $Ha.devices = @(); $Ha.states = @{}; $Ha.error = $null; $Ha.last = 0
       foreach ($d in @($House.st.devices)) { if ($d.id -like 'ha|*') { $House.st.devices.Remove($d) } }

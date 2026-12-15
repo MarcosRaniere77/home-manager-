@@ -170,6 +170,22 @@ h2{font-family:var(--f-display);font-weight:600;font-size:19px;margin:0;letter-s
 .ov-search input{flex:1;min-width:0;border:0;background:none;outline:none;color:var(--ink);font-size:14px}
 .ov-search:focus-within{border-color:var(--cool)}
 .ov-fs{width:46px;height:46px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:#b7c4dc;display:grid;place-items:center;flex:none}.ov-fs:hover{color:var(--ink);border-color:var(--cool)}
+.ov-alexa{color:#00caff}.ov-alexa svg{width:26px;height:26px}.ov-alexa:hover{color:#00caff;border-color:#00caff}
+/* assistente da casa: conversa por texto (e voz, quando o navegador deixa) para comandar os aparelhos */
+.as-box{position:fixed;right:16px;bottom:16px;z-index:60;width:min(380px,calc(100vw - 32px));height:min(540px,calc(100vh - 32px));display:flex;flex-direction:column;background:var(--surface);border:1px solid #00caff55;border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.55);overflow:hidden}
+.as-box[hidden]{display:none}
+.as-top{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}.as-top svg{width:24px;height:24px;color:#00caff}.as-top b{flex:1;font-size:15px}
+.as-top button{border:0;background:none;color:var(--muted,#9aa6bd);font-size:22px;line-height:1;padding:2px 6px}
+.as-log{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.as-m{max-width:85%;padding:8px 12px;border-radius:14px;font-size:14px;line-height:1.35;white-space:pre-line}
+.as-m.me{align-self:flex-end;background:#00caff;color:#002433;border-bottom-right-radius:4px}
+.as-m.bot{align-self:flex-start;background:var(--surface-2);border-bottom-left-radius:4px}.as-m.bad{color:#ffb4a8}
+.as-chips{display:flex;gap:6px;overflow-x:auto;padding:0 12px 8px;scrollbar-width:none}
+.as-chips button{flex:none;border:1px solid var(--line);background:var(--surface-2);color:inherit;border-radius:999px;padding:6px 10px;font-size:12.5px}
+.as-in{display:flex;gap:6px;padding:10px;border-top:1px solid var(--line)}
+.as-in input{flex:1;min-width:0;border:1px solid var(--line);background:var(--surface-2);color:inherit;border-radius:999px;padding:10px 14px;font-size:15px;outline:none}.as-in input:focus{border-color:#00caff}
+.as-in button{flex:none;width:42px;height:42px;border-radius:50%;border:0;background:#00caff;color:#002433;display:grid;place-items:center}.as-in button svg{width:20px;height:20px}
+.as-in button.mic{background:var(--surface-2);color:#00caff}.as-in button.mic.rec{background:#e5484d;color:#fff}
 .ov-av{width:46px;height:46px;border-radius:50%;border:0;background:linear-gradient(160deg,#3b82f6,#1d4ed8);color:#fff;font-family:var(--f-display);font-size:20px;font-weight:600;flex:none}
 .ov-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 .ov-stat{display:flex;align-items:center;gap:16px;padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:linear-gradient(180deg,#12213a,#0f1c30);text-align:left;min-width:0;color:var(--ink)}
@@ -2015,6 +2031,140 @@ function ovEnergyChart(){
     <polygon points="${l},${Y(0)} ${pts.join(' ')} ${X(t1).toFixed(1)},${Y(0)}" fill="url(#ovg)"/>
     <polyline points="${pts.join(' ')}" fill="none" stroke="#3b9bff" stroke-width="2" stroke-linejoin="round"/></svg>`;
 }
+/* ---------- Assistente da casa: entende frases simples ("liga a estante", "ar da Manu em 22") e comanda os aparelhos ---------- */
+const AS_IC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M7.6 19.6A8.5 8.5 0 1 1 12 20.5H5.5l2.1-.9"/></svg>';
+const AS_SEND='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 20.5 21 12 3 3.5l.01 6.6L15 12 3.01 13.9z"/></svg>';
+const AS_MIC='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z"/></svg>';
+const AS_CHIPS=['Quais luzes estão acesas?','Apagar todas as luzes','Ar da Manu em 22 graus','Desligar o ar da suíte','Ligar estante'];
+const asNorm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9%,.\s-]/g,' ').replace(/-/g,' ').replace(/\s+/g,' ').trim();
+const AS_STOP=new Set('a o as os da do das dos de e em no na nos nas para pra pro por favor ao aos um uma que me liga ligar ligue acende acender acenda desliga desligar desligue apaga apagar apague abre abrir abra fecha fechar feche coloca colocar coloque poe por deixa deixar deixe muda mudar mude ajusta ajustar ajuste aumenta aumentar diminui diminuir abaixa abaixar sobe subir graus grau temperatura modo alexa casa agora todas todos tudo toda todo luz luzes lampada lampadas iluminacao ar condicionado condicionados ares clima esta estao como qual quais'.split(' '));
+const asTokMatch=(a,b)=>a===b||(a.length>=4&&b.length>=4&&(a.startsWith(b)||b.startsWith(a)));
+function asRooms(words){   // cômodos citados na frase ("manu", "manuela", "sala", "suite")
+  const hits=[];
+  for(const r of S.rooms){const rt=asNorm(r).split(' ').filter(t=>t.length>2&&t!=='quarto');if(rt.length&&rt.every(t=>words.some(w=>asTokMatch(w,t))))hits.push(r)}
+  if(!hits.length&&words.includes('quarto'))for(const r of S.rooms)if(/^quarto\b/i.test(asNorm(r))&&!hits.includes(r))hits.push(r);
+  return hits;
+}
+function asIsLight(d){return d.type==='light'||(d.type==='switch'&&iconOf(d)==='bulb')}
+function asFindDevices(words,room,pool){   // aparelhos cujo nome inteiro aparece na frase; o maior nome vence
+  let best=[],bestN=0;
+  for(const d of pool){
+    const nt=asNorm(d.name).split(' ').filter(t=>t&&!AS_STOP.has(t)||t==='ar');
+    if(!nt.length)continue;
+    const n=nt.filter(t=>words.some(w=>asTokMatch(w,t))).length;
+    if(n<nt.length)continue;
+    if(n>bestN){best=[d];bestN=n}else if(n===bestN)best.push(d);
+  }
+  if(best.length>1&&room){const f=best.filter(d=>d.room===room||(d.alsoIn||[]).includes(room));if(f.length)best=f}
+  return best;
+}
+function asWhere(d){return d.room?` (${d.room})`:''}
+async function asRun(d,cmd,value){await act('command',value==null?{id:d.id,cmd}:{id:d.id,cmd,value})}
+async function asOne(txt){   // um pedido ("liga a estante") → resposta em texto
+  const t=asNorm(txt),words=t.split(' ');
+  const has=re=>re.test(t);
+  const ON=/\b(liga|ligar|ligue|acende|acender|acenda|abre|abrir|abra)\b/,OFF=/\b(desliga|desligar|desligue|apaga|apagar|apague|fecha|fechar|feche)\b/;
+  const verb=has(OFF)?'off':has(ON)?'on':null;
+  const num=(t.match(/(\d{1,3}(?:[.,]5)?)\s*(%|por cento|graus?|°)?/)||[]);
+  const val=num[1]!=null?Number(String(num[1]).replace(',','.')):null,unit=num[2]||'';
+  const rooms=asRooms(words),room=rooms[0]||null;
+  const pool=ovVisible().filter(d=>['light','switch','climate','media','cover'].includes(d.type));
+  const inRoom=d=>!room||d.room===room||(d.alsoIn||[]).includes(room);
+  // perguntas: o que está ligado
+  if(has(/\b(quais|qual|o que|tem alguma|ha alguma)\b/)&&has(/\b(acesa|acesas|acesos|acesa|ligad[oa]s?)\b/)){
+    const on=pool.filter(d=>inRoom(d)&&d.online!==false&&(has(/\bluz|luzes|lampada/)?asIsLight(d)&&d.on:(d.type==='climate'?d.mode!=='off':d.on)));
+    return on.length?`Ligado agora${room?' em '+room:''}:\n`+on.map(d=>'• '+d.name+asWhere(d)).join('\n'):`Nada ligado${room?' em '+room:''} agora.`;
+  }
+  // ar-condicionado
+  const wantsAc=has(/\bar\b|ar condicionado|\bclima\b|\bgraus?\b|°/)||(val!=null&&val>=16&&val<=30&&unit.startsWith('grau'));
+  if(wantsAc){
+    let acs=pool.filter(d=>d.type==='climate'&&inRoom(d));
+    const named=asFindDevices(words,room,acs);if(named.length&&named.length<acs.length)acs=named;
+    if(!acs.length)return room?`Não achei ar-condicionado em ${room}.`:'Não achei ar-condicionado.';
+    if(acs.length>1&&!has(/\b(todos|todas|tudo|ares)\b/))return `Qual ar? Tenho: ${acs.map(d=>d.name).join(', ')}. Diga, por exemplo, "ar da ${asNorm(acs[0].room).split(' ').pop()} em 22".`;
+    const mode=has(/\b(frio|resfria\w*|gelar|gela)\b/)?'cool':has(/\b(quente|aquec\w*|esquent\w*)\b/)?'heat':has(/\b(seco|desumidific\w*)\b/)?'dry':has(/\bventila\w*\b/)?'fan':has(/\bautomatico|auto\b/)?'auto':null;
+    const out=[];
+    for(const d of acs){
+      if(verb==='off'){await asRun(d,'off');out.push(`${d.name}: desligado.`);continue}
+      if(mode){await asRun(d,mode);out.push(`${d.name}: modo ${({cool:'frio',heat:'quente',dry:'seco',fan:'ventilar',auto:'automático'})[mode]}.`)}
+      else if(verb==='on'||(val!=null&&d.mode==='off')){await asRun(d,d.lastMode||'cool');out.push(`${d.name}: ligado.`)}
+      if(val!=null&&val>=16&&val<=30){await asRun(d,'set',val);out.push(`${d.name}: ${String(val).replace('.',',')} °C.`)}
+      else if(has(/\b(aumenta\w*|sobe|subir|mais quente)\b/)){await asRun(d,'set',Number(d.target)+1);out.push(`${d.name}: ${Number(d.target)+1} °C.`)}
+      else if(has(/\b(diminu\w*|abaixa\w*|baixa\w*|mais frio)\b/)){await asRun(d,'set',Number(d.target)-1);out.push(`${d.name}: ${Number(d.target)-1} °C.`)}
+      else if(!verb&&!mode)out.push(`${d.name}: ${d.mode==='off'?'desligado':'ligado, '+String(d.target).replace('.',',')+' °C'}${d.current!=null&&d.current!==''?' · ambiente '+fmt1(Number(d.current))+' °C':''}.`);
+    }
+    return out.join('\n');
+  }
+  // cenas pelo nome ("cena cinema", "ativar boa noite")
+  const sc=S.scenes.find(s=>{const st=asNorm(s.name).split(' ').filter(x=>x.length>2);return st.length&&st.every(x=>words.some(w=>asTokMatch(w,x)))&&(has(/\bcena\b|ativ\w*|modo\b/)||!verb)});
+  if(sc&&!sc.lightsToggle){await act('scene-activate',{id:sc.id});return `Cena "${sc.name}" ativada.`}
+  // um aparelho pelo nome
+  const named=asFindDevices(words,room,pool.filter(d=>d.type!=='climate'));
+  if(named.length===1||(named.length>1&&has(/\b(todos|todas|tudo)\b/))){
+    const out=[];
+    for(const d of named){
+      if(d.online===false){out.push(`${d.name}${asWhere(d)} está sem conexão.`);continue}
+      if(val!=null&&(unit==='%'||unit==='por cento'||!verb)&&(d.type==='light'||d.type==='media'||d.type==='cover')){await asRun(d,'set',val);out.push(`${d.name}: ${val}%.`);continue}
+      if(!verb){out.push(`${d.name}${asWhere(d)} está ${d.type==='cover'?(d.position>0?'aberta':'fechada'):d.on?'ligado':'desligado'}.`);continue}
+      await asRun(d,d.type==='cover'?(verb==='on'?'open':'close'):verb);out.push(`${d.name}${asWhere(d)}: ${verb==='on'?'ligado':'desligado'}.`);
+    }
+    return out.join('\n');
+  }
+  if(named.length>1)return `Achei mais de um: ${named.map(d=>d.name+asWhere(d)).join(', ')}. Diga também o cômodo, por exemplo "${verb==='off'?'desligar':'ligar'} ${asNorm(named[0].name)} ${asNorm(named[0].room)}".`;
+  // grupos: luzes (de um cômodo ou da casa toda)
+  if(verb&&(has(/\b(luz|luzes|lampadas?|iluminacao)\b/)||(room&&has(/\b(tudo|todas|todos)\b/)))){
+    const ls=pool.filter(d=>asIsLight(d)&&inRoom(d)&&d.online!==false&&d.on!==(verb==='on'));
+    for(const d of ls)await asRun(d,verb);
+    return ls.length?`${verb==='on'?'Acendi':'Apaguei'} ${ls.length} luz${ls.length>1?'es':''}${room?' em '+room:''}: ${ls.map(d=>d.name).join(', ')}.`:`As luzes${room?' de '+room:''} já estavam ${verb==='on'?'acesas':'apagadas'}.`;
+  }
+  if(sc){await act('scene-activate',{id:sc.id});return `Cena "${sc.name}" ativada.`}
+  return 'Não entendi. Tente, por exemplo: "ligar estante", "apagar as luzes da sala", "ar da Manu em 22 graus" ou "quais luzes estão acesas?".';
+}
+function asSpeak(msg){   // resposta falada (quando o pedido veio por voz)
+  try{if(!window.speechSynthesis)return;const u=new SpeechSynthesisUtterance(String(msg).replace(/•/g,'').replace(/°C/g,' graus'));u.lang='pt-BR';
+    const vs=speechSynthesis.getVoices().filter(v=>/^pt(-|_)BR/i.test(v.lang));   // voz feminina: Francisca/Thalita (Edge), Maria (Windows), Google, Luciana (Apple)
+    const v=['francisca','thalita','maria','google','luciana','female','feminina'].map(n=>vs.find(v=>v.name.toLowerCase().includes(n))).find(Boolean)||vs.find(v=>!/daniel|antonio|male/i.test(v.name))||vs[0];
+    if(v)u.voice=v;speechSynthesis.speak(u)}catch(e){}
+}
+async function asAsk(txt,voice){
+  txt=String(txt||'').trim();if(!txt)return;
+  asSay(txt,'me');
+  if(voice){const say=asSay;asSay=(m,w)=>{say(m,w);if(String(w).startsWith('bot'))asSpeak(m)};try{await asAsk2(txt)}finally{asSay=say}return}
+  await asAsk2(txt);
+}
+async function asAsk2(txt){
+  // várias ordens numa frase: "liga a estante e apaga o centro"
+  const parts=txt.split(/\s*(?:,|;|\be depois\b|\be (?=(?:liga|ligar|ligue|desliga|desligar|desligue|acende|acender|apaga|apagar|abre|abrir|fecha|fechar|coloca|colocar)\b))\s*/i).filter(Boolean);
+  for(const p of parts){try{asSay(await asOne(p),'bot')}catch(e){asSay('Não consegui: '+e.message,'bot bad')}}
+}
+function asSay(msg,who){const log=document.getElementById('as_log');if(!log)return;const m=document.createElement('div');m.className='as-m '+who;m.textContent=msg;log.appendChild(m);log.scrollTop=log.scrollHeight}
+let asRec=null;
+function assistOpen(){
+  let box=document.getElementById('as_box');
+  if(box){box.hidden=!box.hidden;if(!box.hidden)document.getElementById('as_in').focus();return}
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition,canMic=!!SR;
+  document.body.insertAdjacentHTML('beforeend',`<div class="as-box" id="as_box" role="dialog" aria-label="Assistente da casa">
+    <div class="as-top">${AS_IC}<b>Assistente da casa</b><button id="as_x" aria-label="Fechar">×</button></div>
+    <div class="as-log" id="as_log"></div>
+    <div class="as-chips">${AS_CHIPS.map(c=>`<button data-as="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+    <form class="as-in" id="as_form"><input id="as_in" autocomplete="off" placeholder="Ex.: ligar estante, ar da Manu em 22…" enterkeyhint="send">
+      ${canMic?`<button type="button" class="mic" id="as_mic" aria-label="Falar">${AS_MIC}</button>`:''}<button type="submit" aria-label="Enviar">${AS_SEND}</button></form></div>`);
+  box=document.getElementById('as_box');
+  asSay('Oi! Diga o que fazer na casa: ligar ou desligar aparelhos, apagar as luzes de um cômodo, regular o ar-condicionado ou ativar uma cena.','bot');
+  document.getElementById('as_x').onclick=()=>{box.hidden=true};
+  document.getElementById('as_form').onsubmit=e=>{e.preventDefault();const i=document.getElementById('as_in');const v=i.value;i.value='';asAsk(v)};
+  box.querySelectorAll('[data-as]').forEach(b=>b.onclick=()=>asAsk(b.dataset.as));
+  const mic=document.getElementById('as_mic');
+  if(mic)mic.onclick=()=>{
+    if(asRec){asRec.stop();return}
+    if(!window.isSecureContext){asSay(`Para falar comigo, o Chrome precisa liberar o microfone neste endereço (só uma vez em cada aparelho):\n1. Abra uma aba nova e digite chrome://flags/#unsafely-treat-insecure-origin-as-secure\n2. Ative (Enabled) e no campo escreva ${location.origin}\n3. Toque em Relaunch (reiniciar o Chrome).`,'bot');return}
+    asRec=new SR();asRec.lang='pt-BR';asRec.interimResults=false;mic.classList.add('rec');
+    asRec.onresult=e=>asAsk(e.results[0][0].transcript,true);
+    asRec.onerror=e=>asSay(e.error==='not-allowed'?'O microfone foi bloqueado. Toque no cadeado ao lado do endereço e permita o microfone.':'Não consegui ouvir ('+e.error+').','bot bad');
+    asRec.onend=()=>{asRec=null;mic.classList.remove('rec')};asRec.start();
+  };
+  document.getElementById('as_in').focus();
+}
 function vOverview(){
   const vis=ovVisible(),liveDevs=vis.filter(d=>!(d.source&&d.online===false));
   const lights=liveDevs.filter(d=>d.type==='light'||(d.type==='switch'&&iconOf(d)==='bulb')),lightsOn=lights.filter(d=>d.on).length;
@@ -2046,6 +2196,7 @@ function vOverview(){
   return `<div class="ov">
   <div class="ov-head"><div><h1>${greet}${nome?', '+esc(nome):''}</h1><p class="sub">Sua casa em um só lugar</p></div>
     <div class="ov-tools"><label class="ov-search">${ic('search')}<input id="ov_q" type="search" placeholder="Buscar dispositivos, ambientes..." value="${esc(ui.ovQ||'')}" aria-label="Buscar dispositivos e ambientes"></label>
+      <button class="ov-fs ov-alexa" data-act="assist-open" aria-label="Assistente da casa" title="Assistente da casa">${AS_IC}</button>
       ${fsCan()?`<button class="ov-fs" data-act="fs-toggle" aria-label="${fsOn()?'Sair da tela cheia':'Tela cheia'}" title="${fsOn()?'Sair da tela cheia':'Tela cheia'}">${ic(fsOn()?'shrink':'expand')}</button>`:''}
       <button class="ov-av" data-act="view" data-v="settings" aria-label="Ajustes">${esc((nome||'L').charAt(0).toUpperCase())}</button></div></div>
   <div class="ov-stats">
@@ -3033,7 +3184,18 @@ function haPanel(){
     ${!h.error&&h.mode!=='all'&&!h.sonoff&&!h.tuya?'<p class="callout">O Home Assistant ainda não tem as integrações <b>Sonoff</b> (SonoffLAN, pelo HACS) nem <b>Tuya</b> (Configurações → Dispositivos e serviços → Adicionar integração → Tuya, e entre com o app Smart Life). Os aparelhos aparecem aqui sozinhos.</p>':''}
     <div class="seg-sm" role="group" aria-label="O que importar"><button data-act="ha-mode" data-v="sonoff" aria-pressed="${h.mode!=='all'}">Só Sonoff e Tuya</button><button data-act="ha-mode" data-v="all" aria-pressed="${h.mode==='all'}">Tudo do Home Assistant</button></div>
     ${h.mode==='all'?'<p class="note">Atenção: aparelhos que o Lar Central já controla direto (ares Gree, câmeras, UniFi) podem aparecer duas vezes se também estiverem no HA. Oculte as cópias no ⋯ de cada um.</p>':''}
-    <div class="row" style="margin-top:8px"><button class="btn" data-act="ha-sync">Sincronizar agora</button><button class="btn small danger" data-act="ha-off">Desconectar</button></div><p id="h_msg" class="note"></p>`;
+    <div class="row" style="margin-top:8px"><button class="btn primary" data-act="ha-reload">Recarregar aparelhos</button><button class="btn" data-act="ha-sync">Sincronizar agora</button><button class="btn small danger" data-act="ha-off">Desconectar</button></div>
+    <p class="note">Adicionou um aparelho novo no eWeLink ou no Smart Life? Toque em <b>Recarregar aparelhos</b>: o HA busca de novo na conta e ele aparece aqui em alguns segundos.</p><p id="h_msg" class="note"></p>
+    ${haRemovedHTML()}`;
+}
+let remNames=null;   // nomes dos aparelhos removidos (vêm de /api/devices, que ainda lista os removidos)
+function haRemovedHTML(){
+  const ids=(S.removed||[]).filter(id=>id.startsWith('ha|'));
+  if(!ids.length)return '';
+  if(!remNames){remNames={};api('/api/devices').then(j=>{(Array.isArray(j)?j:(j.devices||[])).forEach(d=>{if(d&&d.id)remNames[d.id]=d.name});lastView=null;render()}).catch(()=>{})}
+  const nm=id=>remNames[id]||id.split('|')[1].replace(/^[a-z_]+\./,'').replace(/_/g,' ');
+  return `<details style="margin-top:10px"><summary class="note" style="cursor:pointer">Aparelhos removidos (${ids.length}): não voltam sozinhos</summary>
+    <div class="list" style="margin-top:6px">${ids.map(id=>`<div class="row" style="justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--line)"><span>${esc(nm(id))}</span><button class="btn small" data-act="dev-restore" data-id="${esc(id)}" data-name="${esc(nm(id))}">Trazer de volta</button></div>`).join('')}</div></details>`;
 }
 /* ---------- Alexa (ponte Hue na rede de casa) ---------- */
 let alexaItems=null;
@@ -3565,6 +3727,7 @@ document.addEventListener('click',e=>{
   switch(what){
     case 'nav-mini':if(Date.now()-navTogAt>700)navToggle();break;   // teclado; o toque já foi tratado no pointerdown
     case 'view':e.preventDefault();ui.view=el.dataset.v;lastView=null;render();save();window.scrollTo(0,0);break;
+    case 'assist-open':assistOpen();break;
     case 'cloud-scene':act('cloud-scene',{id});break;
     case 'cloud-auto':{const a=S.cloud.automations.find(a=>a.id===id);if(a)act('cloud-auto',{id,enabled:!a.enabled});break}
     case 'hide-device':act('edit-device',{id,hidden:true});closeModal();break;
@@ -3665,6 +3828,9 @@ document.addEventListener('click',e=>{
     case 'ha-connect':integ('/api/ha/config',{url:document.getElementById('h_url').value.trim(),token:document.getElementById('h_tok').value.trim()},'h_msg','ha');break;
     case 'ha-mode':integ('/api/ha/mode',{mode:el.dataset.v},'h_msg','ha');break;
     case 'ha-sync':integ('/api/ha/sync',{},'h_msg','ha');break;
+    case 'ha-reload':{const m=document.getElementById('h_msg');if(m){m.className='note';m.textContent='Recarregando o Sonoff e a Tuya no Home Assistant… (uns 10 segundos)'}
+      el.disabled=true;integ('/api/ha/reload',{},'h_msg','ha').then(()=>{remNames=null;setTimeout(()=>pull().then(()=>{lastView=null;render()}),6000)});break}
+    case 'dev-restore':act('restore-device',{id:el.dataset.id,name:el.dataset.name}).then(()=>{toast(`${el.dataset.name} volta em alguns segundos.`);lastView=null;render()});break;
     case 'ha-off':integ('/api/ha/disconnect',{},'h_msg','ha');break;
     case 'alexa-on':alexaDo('/api/alexa/config',{enabled:true},'Alexa ligada.');break;
     case 'alexa-off':alexaDo('/api/alexa/config',{enabled:false},'Alexa desligada. Apague os aparelhos no app Alexa se não for mais usar.');break;

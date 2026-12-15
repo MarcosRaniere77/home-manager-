@@ -16,3 +16,17 @@ desktop.ini
 backup/
 dados/
 *.lcb
+
+# ===== MediaLink: demonstração (banco, senhas de teste e vídeos) — NUNCA no GitHub (este repositório é público) =====
+medialink-demo/
+# ===== Fora do GitHub (repositório público) =====
+# Pacotes para o CasaOS: têm o código do MediaLink (projeto privado)
+casaos/enviar/
+casaos/*medialink*.ps1
+casaos/atualizar-servidor.ps1
+# Arquivos grandes e pessoais
+tablet-sm-t560/
+instagram/
+# Segunda cópia do próprio repositório e configurações locais do Claude
+home-manager-/
+.claude/
